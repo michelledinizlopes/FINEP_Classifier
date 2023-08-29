@@ -8,7 +8,12 @@ from skimage.io import imread, imshow
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tqdm import tqdm
 
-from classifier.dataset_setup import join_files, load_dataset
+from classifier.dataset_setup import (
+    build_dataset,
+    join_files,
+    join_jpg_files,
+    load_dataset,
+)
 from classifier.model import unet_model
 
 # from skimage.transform import resize
@@ -19,12 +24,12 @@ np.random.seed = seed
 
 BASE = 3
 
-IMG_WIDTH = 2**(BASE + 3)
-IMG_HEIGHT = 2**(BASE + 3)
-IMG_DEPTH = 2**(BASE + 3)
+IMG_WIDTH = 2**(BASE + 5)
+IMG_HEIGHT = 2**(BASE + 5)
+IMG_DEPTH = 2**(BASE + 5)
 
 # Build the model
-inputs = tf.keras.layers.Input((IMG_DEPTH, IMG_HEIGHT, IMG_WIDTH, 1))  # Adding 1 channel for grayscale
+inputs = tf.keras.layers.Input((IMG_DEPTH, IMG_HEIGHT, 1))  # Adding 1 channel for grayscale
 s = tf.keras.layers.Lambda(lambda x: x / 255)(inputs)
 
 outputs = unet_model(s, base=BASE)
@@ -43,9 +48,9 @@ callbacks = [
 ]
 
 
-dataset_root = '/home/andre/gitworkspace/ENACOM/FINEP/OUTPUTS/Conformed'
-file_pairs = join_files(root_dir=dataset_root)
-X_train, X_test, y_train, y_test = load_dataset(file_pairs=file_pairs, shape=(IMG_WIDTH, IMG_HEIGHT, IMG_DEPTH))
+dataset_root = '/home/andre/gitworkspace/ENACOM/FINEP/OUTPUTS/spitted_conformed_256'
+file_pairs = join_jpg_files(root_dir=dataset_root, cut="axial")
+X_train, X_test, y_train, y_test = build_dataset(file_pairs=file_pairs)
 
 results = model.fit(X_train, y_train, validation_split=0.1, batch_size=16, epochs=25, callbacks=callbacks)
 

@@ -1,8 +1,10 @@
 import os
 import random
+from typing import Literal
 
 import nibabel as nib
 import numpy as np
+import tensorflow as tf
 from scipy.ndimage import zoom
 from sklearn.model_selection import train_test_split
 from tqdm import tqdm
@@ -73,20 +75,54 @@ def load_dataset(file_pairs: list, shape: tuple = (128, 128, 128)):
     return X_train, X_test, y_train, y_test
 
 
+def join_jpg_files(root_dir: str, cut=Literal["axial", "coronal", "sagittal"]) -> list[str]:
+    file_pairs = []
+    # Walk through the directory tree
+    for dirpath, dirnames, filenames in os.walk(root_dir):
+        for filename in filenames:
+            if filename.endswith('.jpg') and cut in filename:
+                file_path = os.path.join(dirpath, filename)
+                mask_path = file_path.replace("images", "masks")
+                if os.path.exists(mask_path):
+                    file_pairs.append((file_path, mask_path))
+
+    return file_pairs
+
+
+root_dir = "path_to_root_directory"  # Replace with the actual path
+images_dir = "images/axial"
+masks_dir = "masks/axial"
+
+
+def build_dataset(file_pairs: list[str]):
+    images = []
+    masks = []
+
+    for image_path, mask_path in file_pairs:
+        # Load and preprocess image and mask
+        image = tf.keras.utils.load_img(image_path, grayscale=True, target_size=(256, 256))
+        mask = tf.keras.utils.load_img(mask_path, grayscale=True, target_size=(256, 256))
+
+        image_array = tf.keras.utils.img_to_array(image) / 255.0  # Normalize image
+        mask_array = tf.keras.utils.img_to_array(mask) / 255.0    # Normalize mask
+
+        images.append(image_array)
+        masks.append(mask_array)
+
+    X = np.array(images)
+    y = np.array(masks)
+
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=.3, random_state=seed)
+
+    return X_train, X_test, y_train, y_test
+
+    print("Shape of images array:", images.shape)
+    print("Shape of masks array:", masks.shape)
+
+
 
 if __name__ == "__main__":
-    dataset_root = '/home/andre/gitworkspace/ENACOM/FINEP/OUTPUTS/Conformed'
+    dataset_root = '/home/andre/gitworkspace/ENACOM/FINEP/OUTPUTS/spitted_conformed_256'
 
-    # file_pairs = join_files(root_dir=dataset_root)
-    raw = nib.load("/home/andre/gitworkspace/ENACOM/FINEP/OUTPUTS/Conformed/sub-OAS30007/sub-OAS30007_ses-d0061_run-01_T1w.nii.gz")
-    img = raw.get_fdata()
-    affine = np.eye(4)
-
-    img = resize_img(src=convert_array_to_0_to_255(src=img), shape=(64, 64, 64))
-    res = nib.Nifti1Image(dataobj=img, affine=affine)
-    nib.save(img=res, filename="img.nii.gz")
-    # load_dataset(file_pairs=file_pairs)
-
-
-
-
+    joint_paths = join_jpg_files(root_dir=dataset_root, cut="axial")
+    print(joint_paths)
