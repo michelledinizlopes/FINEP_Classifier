@@ -52,7 +52,7 @@ def build_dataset(file_pairs: list[str]):
     y = np.array(masks)
 
     # X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=.0, random_state=seed,)
-    X_train, X_test, y_train, y_test = X, y, [], []
+    X_train, X_test, y_train, y_test = X, [], y, []
 
     return X_train, X_test, y_train, y_test
 
