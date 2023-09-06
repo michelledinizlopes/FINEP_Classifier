@@ -6,7 +6,7 @@ authors = ["andre.amorim <andre.amorim@enacom.com.br>"]
 readme = "README.md"
 
 [tool.poetry.dependencies]
-python = "3.10.12"
+python = ">= 3.10 < 3.12"
 nibabel = "^5.1.0"
 tqdm = "^4.66.1"
 numpy = "1.24.3"
