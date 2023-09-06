@@ -14,6 +14,7 @@ def read_images(path: str) -> list:
 
 
 def predict(
+    model,
     filepath: str,
     outputpath: str,
     save_name: str = "pred.jpg",
@@ -23,8 +24,6 @@ def predict(
     )
     X = tf.keras.utils.img_to_array(image) / 255.0
     X_reshaped = np.array([X])
-
-    model = tf.keras.models.load_model('model.h5')
 
     try:
         y_pred = model.predict(X_reshaped, verbose=1)
@@ -47,9 +46,11 @@ if __name__ == "__main__":
     )
 
     images = read_images(path=image_path)
+    model = tf.keras.models.load_model('model_axial.h5')
 
     for i, img in enumerate(images):
         predict(
+            model=model,
             filepath=img,
             outputpath=os.path.join(image_path, "outputs"),
             save_name=f"slice_{i}.jpg"
