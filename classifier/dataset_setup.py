@@ -16,7 +16,7 @@ def join_jpg_files(
     # Walk through the directory tree
     for dirpath, dirnames, filenames in os.walk(root_dir):
         for filename in filenames:
-            if filename.endswith('.jpg') and cut in filename:
+            if filename.endswith(".jpg") and cut in filename:
                 file_path = os.path.join(dirpath, filename)
                 mask_path = file_path.replace("images", "masks")
                 if os.path.exists(mask_path):
@@ -53,7 +53,6 @@ def build_dataset(file_pairs: list[str]):
     X_train, X_test, y_train, y_test = X, [], y, []
 
     return X_train, X_test, y_train, y_test
-
 
 
 if __name__ == "__main__":
