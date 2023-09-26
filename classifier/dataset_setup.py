@@ -2,10 +2,10 @@ import os
 from typing import Literal
 
 import numpy as np
-import tensorflow as tf
+from sklearn.model_selection import train_test_split
 
-# seed = 42
-# np.random.seed = seed
+seed = 42
+np.random.seed(seed)
 
 
 def join_jpg_files(
@@ -25,32 +25,25 @@ def join_jpg_files(
     return file_pairs
 
 
-def build_dataset(file_pairs: list[str]):
+def build_dataset(file_pairs: list[str], test_split: float = 0.3):
     images = []
     masks = []
 
     for image_path, mask_path in file_pairs:
         # Load and preprocess image and mask
-        image = tf.keras.utils.load_img(
-            image_path, grayscale=True, target_size=(128, 128)
-        )
-        mask = tf.keras.utils.load_img(
-            mask_path, grayscale=True, target_size=(128, 128)
-        )
 
-        image_array = tf.keras.utils.img_to_array(image) / 255.0
-        mask_array = tf.keras.utils.img_to_array(mask) / 255.0
-
-        images.append(image_array)
-        masks.append(mask_array)
+        images.append(image_path)
+        masks.append(mask_path)
 
     X = np.array(images)
     y = np.array(masks)
 
-    # X_train, X_test, y_train, y_test = train_test_split(
-    #     X, y, test_size=.0, random_state=seed,
-    # )
-    X_train, X_test, y_train, y_test = X, [], y, []
+    X_train, X_test, y_train, y_test = train_test_split(
+        X,
+        y,
+        test_size=test_split,
+        random_state=seed,
+    )
 
     return X_train, X_test, y_train, y_test
 
