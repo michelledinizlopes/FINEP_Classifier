@@ -1,7 +1,8 @@
 import json
+import logging
 import os
 
-from classifier.core.validation import Settings
+from classifier.core.validation.settings import Settings
 from classifier.utils import get_project_root
 
 
@@ -15,7 +16,15 @@ def parse_settings(
     # Parse and validate the JSON using Pydantic
     try:
         settings = Settings(**json_data)
-        print("JSON data is valid.")
-        print(settings)
     except Exception as e:
-        print(f"JSON data is invalid: {e}")
+        logging.critical(f"JSON data is invalid: {e}")
+    else:
+        logging.info("JSON data is valid.")
+        return settings
+
+
+if __name__ == "__main__":
+    from classifier.core.logger import setup_logger
+
+    setup_logger("logging.log")
+    settings = parse_settings()

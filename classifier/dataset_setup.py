@@ -17,10 +17,11 @@ def join_jpg_files(
     for dirpath, dirnames, filenames in os.walk(root_dir):
         for filename in filenames:
             if filename.endswith(".jpg") and cut in filename:
-                file_path = os.path.join(dirpath, filename)
-                mask_path = file_path.replace("images", "masks")
-                if os.path.exists(mask_path):
-                    file_pairs.append((file_path, mask_path))
+                if "/images/" in dirpath:
+                    file_path = os.path.join(dirpath, filename)
+                    mask_path = file_path.replace("images", "masks")
+                    if os.path.exists(mask_path):
+                        file_pairs.append((file_path, mask_path))
 
     return file_pairs
 
