@@ -5,7 +5,7 @@
     },
     "outputs": {
         "path": "outputs",
-        "model_name": "unet_train.pth"
+        "mdl_name": "unet_train.pth"
     },
     "params": {
         "device": "cuda",

@@ -18,6 +18,7 @@ def parse_settings(
         settings = Settings(**json_data)
     except Exception as e:
         logging.critical(f"JSON data is invalid: {e}")
+        ...
     else:
         logging.info("JSON data is valid.")
         return settings

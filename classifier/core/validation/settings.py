@@ -3,7 +3,7 @@ import os
 from typing import Literal
 
 import torch
-from pydantic import BaseModel, field_validator, validator
+from pydantic import BaseModel, field_validator, root_validator
 
 
 class DatasetSettings(BaseModel):
@@ -21,6 +21,7 @@ class DatasetSettings(BaseModel):
             )
         if os.path.exists(path) is not True:
             logging.critical("The dataset path directory does not exists")
+            raise
         return path
 
     @field_validator("test_split")
@@ -34,14 +35,14 @@ class DatasetSettings(BaseModel):
             )
         if split < 0 or split >= 1:
             logging.critical("The test_split value must be >= 0 and < 1")
-            raise ValueError("The test_split value must be >= 0 and < 1")
+            raise
 
         return split
 
 
 class OutputsSettings(BaseModel):
     path: str
-    model_name: str
+    mdl_name: str
 
     @field_validator("path")
     def path_validator(cls, path: str) -> str:
@@ -62,26 +63,26 @@ class OutputsSettings(BaseModel):
                 )
         return path
 
-    @field_validator("model_name")
-    def model_name_validator(cls, name: str) -> str:
+    @field_validator("mdl_name")
+    def mdl_name_validator(cls, name: str) -> str:
         if isinstance(name, str) is not True:
             logging.critical(
-                "The model_name valeu from 'outputs' "
+                "The mdl_name valeu from 'outputs' "
                 "field needs to be a string"
             )
             raise
         if name.endswith(".pth") is not True:
             name += ".pth"
             logging.warning(
-                "The extension .pth was not found in outputs.model_name "
+                "The extension .pth was not found in outputs.mdl_name "
                 f"the extension was inserted, than the current name is {name}"
             )
         return name
 
-    class Config:
-        # model_name is a protected namespace
-        # Set protected_namespaces to an empty tuple to avoid conflicts
-        protected_namespaces = ()
+    # class Config:
+    #     # model_name is a protected namespace
+    #     # Set protected_namespaces to an empty tuple to avoid conflicts
+    #     protected_namespaces = ()
 
 
 class ParamsSettings(BaseModel):
@@ -115,10 +116,11 @@ class Settings(BaseModel):
     params: ParamsSettings
     input_image: InputImageSettings
 
-    @validator("outputs", pre=True, always=True)
-    def fill_outputs_path(cls, outputs, values):
-        if not outputs["path"]:
+    @root_validator(pre=True)
+    def fill_outputs_path(cls, values):
+        # if not outputs["path"]:
+        if values["outputs"]["path"] == "":
             # Combine "dataset.path" and "output" if "outputs.path" is blank
-            dataset_path = values.get("dataset").path
-            outputs["path"] = f"{dataset_path}/output"
-        return outputs
+            dataset_path = values["dataset"]["path"]
+            values["outputs"]["path"] = f"{dataset_path}/output"
+        return values

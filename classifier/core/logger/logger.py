@@ -26,7 +26,7 @@ def setup_logger(
         )
 
     logging.basicConfig(
-        format="[%(asctime)s %(name)s %(levelname)s]:\t %(message)s",
+        format="[%(asctime)s %(name)s %(levelname)s]: %(message)s",
         datefmt=datefmt,
         level=LEVEL[level],
         filename=filename,
@@ -34,7 +34,7 @@ def setup_logger(
     console_handler = logging.StreamHandler()
     console_handler.setLevel(LEVEL[level])
     formatter = logging.Formatter(
-        "[%(asctime)s %(name)s %(levelname)s]:\t%(message)s",
+        "[%(asctime)s %(name)s %(levelname)s]: %(message)s",
         datefmt=datefmt,
     )
     console_handler.setFormatter(formatter)
