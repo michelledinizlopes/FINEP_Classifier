@@ -95,8 +95,13 @@ class ParamsSettings(BaseModel):
     batch_size: int
     threshold: float
 
-    @field_validator("device")
+    @field_validator("device", mode="before")
     def device(cls, device: str):
+        if device.lower() not in ["cuda", "cpu"]:
+            logging.critical(
+                "The device input should be one of 'cuda' or 'cpu'"
+            )
+            raise
         if device == "cuda":
             d = "cuda" if torch.cuda.is_available() else "cpu"
             if d == "cpu":
