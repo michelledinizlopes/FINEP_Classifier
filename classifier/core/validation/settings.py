@@ -119,7 +119,7 @@ class Settings(BaseModel):
     @root_validator(pre=True)
     def fill_outputs_path(cls, values):
         # if not outputs["path"]:
-        if values["outputs"]["path"] == "":
+        if values["outputs"]["path"] in ["", " ", None]:
             # Combine "dataset.path" and "output" if "outputs.path" is blank
             dataset_path = values["dataset"]["path"]
             values["outputs"]["path"] = f"{dataset_path}/output"
