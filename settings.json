@@ -1,7 +1,8 @@
 {   
     "dataset": {
         "path": "classifier",
-        "test_split": 0.3
+        "test_split": 0.3,
+        "slices": "axial"
     },
     "outputs": {
         "path": "outputs",
@@ -15,7 +16,8 @@
         "learning_rate": 0.001,
         "num_epochs": 30,
         "batch_size": 64,
-        "threshold": 0.5
+        "threshold": 0.5,
+        "pin_memory": true
     },
     "input_image": {
         "width": 128,

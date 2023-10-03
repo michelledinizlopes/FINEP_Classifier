@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import Literal
+from typing import Literal, Optional
 
 import torch
 from pydantic import BaseModel, field_validator, root_validator
@@ -9,6 +9,7 @@ from pydantic import BaseModel, field_validator, root_validator
 class DatasetSettings(BaseModel):
     path: str
     test_split: float
+    slices: Literal["axial", "coronal", "sagittal"]
 
     @field_validator("path")
     def path_validator(cls, path: str) -> str:
@@ -94,6 +95,7 @@ class ParamsSettings(BaseModel):
     num_epochs: int
     batch_size: int
     threshold: float
+    pin_memory: Optional[bool] = None
 
     @field_validator("device", mode="before")
     def device(cls, device: str):
@@ -108,6 +110,22 @@ class ParamsSettings(BaseModel):
                 logging.warning("GPU was not found, running project with CPU")
             return d
         return device
+
+    @field_validator("pin_memory", mode="before", check_fields=False)
+    def update_pin_memory(cls, pin, values):
+        device = values.data["device"]
+        pin = True if device == "cuda" else False
+        if pin:
+            logging.info(
+                "The field pin_memory was set as True "
+                "because the device is 'cuda'"
+            )
+        else:
+            logging.info(
+                "The field pin_memory was set as False "
+                "because the device is 'cpu'"
+            )
+        return pin
 
 
 class InputImageSettings(BaseModel):
