@@ -198,6 +198,17 @@ class TrainUnet:
 
         return unet
 
+    def save_model(self, config, model):
+        try:
+            torch.save(model, os.path.join(config.path, config.mdl_name))
+        except Exception as e:
+            logging.critical(
+                f"The model could not be saved with the error: {e}"
+            )
+            raise SystemError(
+                f"The model could not be saved with the error: {e}"
+            )
+
     def train(self):
         config = self.config
         (
