@@ -1,4 +1,6 @@
+import logging
 import os
+import time
 from typing import Literal, Optional
 
 
@@ -61,3 +63,16 @@ def params_to_settings(
     }
 
     return config
+
+
+def measure_runtime(func):
+    def wrapper(*args, **kwargs):
+        start_time = time.time()
+        result = func(*args, **kwargs)
+        end_time = time.time()
+        logging.info(
+            f"{func.__name__} took {end_time - start_time:.6f} seconds to run"
+        )
+        return result
+
+    return wrapper

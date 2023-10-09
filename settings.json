@@ -1,6 +1,6 @@
 {   
     "dataset": {
-        "path": "classifier",
+        "path": "/home/andre/gitworkspace/ENACOM/FINEP/DATASETS",
         "test_split": 0.3,
         "slices": "axial"
     },

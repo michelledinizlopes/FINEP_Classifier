@@ -1,7 +1,6 @@
-import csv
+# import csv
 import logging
 import os
-import time
 from typing import Literal, Optional, Union
 
 import torch
@@ -19,6 +18,7 @@ from classifier.dataset import SegmentationDataset
 from classifier.dataset_setup import build_dataset, join_jpg_files
 from classifier.model import UNet
 from classifier.utils import params_to_settings
+from classifier.utils.utils import measure_runtime
 
 
 class TrainUnet:
@@ -67,10 +67,7 @@ class TrainUnet:
             )
             self.config = Settings(**conf)
 
-        self.set_dataset(config=self.config.dataset)
-
     def split_dataset(self, config):
-        config = self.config
         file_pairs = join_jpg_files(root_dir=config.path, cut=config.slices)
         train_images, test_images, train_masks, test_masks = build_dataset(
             file_pairs=file_pairs,
@@ -104,97 +101,137 @@ class TrainUnet:
         transformations,
     ):
         # create the train and test datasets
-        trainDS = SegmentationDataset(
+        train_ds = SegmentationDataset(
             imagePaths=train_images,
             maskPaths=train_masks,
             transforms=transformations,
         )
-        testDS = SegmentationDataset(
+        test_ds = SegmentationDataset(
             imagePaths=test_images,
             maskPaths=test_masks,
             transforms=transformations,
         )
-        logging.info(f"Found {len(trainDS)} examples in the training set...")
-        logging.info(f"Found {len(testDS)} examples in the test set...")
+        logging.info(f"Found {len(train_ds)} examples in the training set")
+        logging.info(f"Found {len(test_ds)} examples in the test set")
         # create the training and test data loaders
         train_loader = DataLoader(
-            trainDS,
+            dataset=train_ds,
             shuffle=True,
             batch_size=config.batch_size,
             pin_memory=config.pin_memory,
             num_workers=os.cpu_count(),
         )
         test_loader = DataLoader(
-            testDS,
+            dataset=test_ds,
             shuffle=False,
             batch_size=config.batch_size,
             pin_memory=config.pin_memory,
             num_workers=os.cpu_count(),
         )
 
+        # calculate steps per epoch for training and test set
+        self.train_steps = len(train_ds) // config.batch_size
+        self.test_steps = len(test_ds) // config.batch_size
+
         return train_loader, test_loader
 
-    # def initialize_unet(self):
-    #     # initialize our UNet model
-    #     unet = UNet().to(config.DEVICE)
-    #     # initialize loss function and optimizer
-    #     lossFunc = BCEWithLogitsLoss()
-    #     opt = Adam(unet.parameters(), lr=config.INIT_LR)
-    #     # calculate steps per epoch for training and test set
-    #     trainSteps = len(trainDS) // config.BATCH_SIZE
-    #     testSteps = len(testDS) // config.BATCH_SIZE
-    #     # initialize a dictionary to store training history
-    #     H = {"epoch": [], "train_loss": [], "test_loss": []}
+    def init_unet(self, config):
+        # initialize our UNet model
+        return UNet().to(config.device)
 
-    # def train(self):
-    #     print("[INFO] training the network...")
-    #     startTime = time.time()
-    #     for e in tqdm(range(config.NUM_EPOCHS)):
-    #         # set the model in training mode
-    #         unet.train()
-    #         # initialize the total training and validation loss
-    #         totalTrainLoss = 0
-    #         totalTestLoss = 0
-    #         # loop over the training set
-    #         for i, (x, y) in enumerate(trainLoader):
-    #             # send the input to the device
-    #             (x, y) = (x.to(config.DEVICE), y.to(config.DEVICE))
-    #             # perform a forward pass and calculate the training loss
-    #             pred = unet(x)
-    #             loss = lossFunc(pred, y)
-    #             # first, zero out any previously accumulated gradients, then
-    #             # perform backpropagation, and then update model parameters
-    #             opt.zero_grad()
-    #             loss.backward()
-    #             opt.step()
-    #             # add the loss to the total training loss so far
-    #             totalTrainLoss += loss
-    #         # switch off autograd
-    #         with torch.no_grad():
-    #             # set the model in evaluation mode
-    #             unet.eval()
-    #             # loop over the validation set
-    #             for x, y in testLoader:
-    #                 # send the input to the device
-    #                 (x, y) = (x.to(config.DEVICE), y.to(config.DEVICE))
-    #                 # make the predictions and calculate the validation loss
-    #                 pred = unet(x)
-    #                 totalTestLoss += lossFunc(pred, y)
-    #         # calculate the average training and validation loss
-    #         avgTrainLoss = totalTrainLoss / trainSteps
-    #         avgTestLoss = totalTestLoss / testSteps
-    #         # update our training history
-    #         H["epoch"].append(e + 1)
-    #         H["train_loss"].append(avgTrainLoss.cpu().detach().numpy())
-    #         H["test_loss"].append(avgTestLoss.cpu().detach().numpy())
-    #         # print the model training and validation information
-    #         print("[INFO] EPOCH: {}/{}".format(e + 1, config.NUM_EPOCHS))
-    #         print(
-    #             "Train loss: {:.6f}, Test loss: {:.4f}".format(
-    #                 avgTrainLoss, avgTestLoss
-    #             )
-    #         )
+    def init_optmizer_and_loss(self, unet, config):
+        # initialize loss function and optimizer
+        loss_func = BCEWithLogitsLoss()
+        opt = Adam(params=unet.parameters(), lr=config.learning_rate)
+        return opt, loss_func
+
+    @measure_runtime()
+    def train_unet(self, config, opt, loss_func, train_loader, test_loader):
+        print("[INFO] training the network...")
+        # initialize a dictionary to store training history
+        H = {"epoch": [], "train_loss": [], "test_loss": []}
+        for e in tqdm(range(config.num_epochs)):
+            # set the model in training mode
+            unet.train()
+            # initialize the total training and validation loss
+            total_train_loss = 0
+            total_test_loss = 0
+            # loop over the training set
+            for i, (x, y) in enumerate(train_loader):
+                # send the input to the device
+                (x, y) = (x.to(config.device), y.to(config.device))
+                # perform a forward pass and calculate the training loss
+                pred = unet(x)
+                loss = loss_func(pred, y)
+                # first, zero out any previously accumulated gradients, then
+                # perform backpropagation, and then update model parameters
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
+                # add the loss to the total training loss so far
+                total_train_loss += loss
+            # switch off autograd
+            with torch.no_grad():
+                # set the model in evaluation mode
+                unet.eval()
+                # loop over the validation set
+                for x, y in test_loader:
+                    # send the input to the device
+                    (x, y) = (x.to(config.device), y.to(config.device))
+                    # make the predictions and calculate the validation loss
+                    pred = unet(x)
+                    total_test_loss += loss_func(pred, y)
+            # calculate the average training and validation loss
+            avg_train_loss = total_train_loss / self.train_steps
+            avg_test_loss = total_test_loss / self.test_steps
+            # update our training history
+            H["epoch"].append(e + 1)
+            H["train_loss"].append(avg_train_loss.cpu().detach().numpy())
+            H["test_loss"].append(avg_test_loss.cpu().detach().numpy())
+            # print the model training and validation information
+            print("[INFO] EPOCH: {}/{}".format(e + 1, config.num_epochs))
+            print(
+                "Train loss: {:.6f}, Test loss: {:.4f}".format(
+                    avg_train_loss, avg_test_loss
+                )
+            )
+
+        return unet
+
+    def train(self):
+        config = self.config
+        (
+            train_images,
+            test_images,
+            train_masks,
+            test_masks,
+        ) = self.split_dataset(config=config.dataset)
+        trasnformations = self.transform_dataset(config=config.input_image)
+        (
+            train_loader,
+            test_loader,
+        ) = self.setup_dataset(
+            config=config.params,
+            train_images=train_images,
+            train_masks=train_masks,
+            test_images=test_images,
+            test_masks=test_masks,
+            transformations=trasnformations,
+        )
+        unet = self.init_unet(config=config.params)
+        opt, loss = self.init_optmizer_and_loss(
+            unet=unet, config=config.params
+        )
+        unet = self.train_unet(
+            config=config.params,
+            opt=opt,
+            loss_func=loss,
+            train_loader=train_loader,
+            test_loader=test_loader,
+        )
 
 
 if __name__ == "__main__":
     unet = TrainUnet(config="settings.json")
+
+    unet.train()
