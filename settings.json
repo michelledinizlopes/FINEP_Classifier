@@ -1,0 +1,27 @@
+{   
+    "dataset": {
+        "path": null,
+        "test_split": 0.3,
+        "slices": "axial"
+    },
+    "outputs": {
+        "path": null,
+        "mdl_name": "unet_train.pth"
+    },
+    "params": {
+        "device": "cuda",
+        "num_channels": 1,
+        "num_classes": 1,
+        "num_levels": 3,
+        "learning_rate": 0.001,
+        "num_epochs": 2,
+        "batch_size": 64,
+        "threshold": 0.5,
+        "pin_memory": true
+    },
+    "input_image": {
+        "width": 128,
+        "height": 128
+    }
+
+}

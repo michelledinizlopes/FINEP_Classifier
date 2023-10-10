@@ -1,0 +1,255 @@
+# import csv
+import logging
+import os
+from typing import Literal, Optional, Union
+
+import torch
+from torch.nn import BCEWithLogitsLoss
+from torch.optim import Adam
+from torch.utils.data import DataLoader
+from torchvision import transforms
+from tqdm import tqdm
+
+# from classifier import config
+from classifier.core.config import parse_settings
+from classifier.core.logger import setup_logger
+from classifier.core.validation import Settings
+from classifier.dataset import SegmentationDataset
+from classifier.dataset_setup import build_dataset, join_jpg_files
+from classifier.model import UNet
+from classifier.utils import params_to_settings
+from classifier.utils.utils import measure_runtime
+
+
+class TrainUnet:
+    def __init__(
+        self,
+        config: Optional[Union[str, dict]] = None,
+        dataset_path: Optional[str] = None,
+        test_split: Optional[float] = None,
+        outputs_path: Optional[str] = None,
+        model_name: Optional[str] = None,
+        device: Literal["cuda", "cpu"] = "cuda",
+        num_channels: Optional[int] = 1,
+        num_classes: Optional[int] = 1,
+        num_levels: Optional[int] = 3,
+        learning_rate: Optional[float] = 0.001,
+        num_epochs: Optional[int] = 30,
+        batch_size: Optional[int] = 20,
+        threshold: Optional[float] = 0.5,
+        pin_memory: Optional[bool] = True,
+        image_width: Optional[int] = 128,
+        image_height: Optional[int] = 128,
+    ) -> None:
+        setup_logger(filename="logging.log")
+        if config:
+            if isinstance(config, str):
+                self.config = parse_settings(config)
+            elif isinstance(config, dict):
+                self.config = Settings(**config)
+        else:
+            conf = params_to_settings(
+                dataset_path=dataset_path,
+                model_name=model_name,
+                test_split=test_split,
+                outputs_path=outputs_path,
+                device=device,
+                num_channels=num_channels,
+                num_classes=num_classes,
+                num_levels=num_levels,
+                learning_rate=learning_rate,
+                num_epochs=num_epochs,
+                batch_size=batch_size,
+                threshold=threshold,
+                pin_memory=pin_memory,
+                image_width=image_width,
+                image_height=image_height,
+            )
+            self.config = Settings(**conf)
+
+    def split_dataset(self, config):
+        file_pairs = join_jpg_files(root_dir=config.path, cut=config.slices)
+        train_images, test_images, train_masks, test_masks = build_dataset(
+            file_pairs=file_pairs,
+            test_split=config.test_split,
+        )
+
+        #     print("[INFO] saving testing image paths...")
+        #     f = open(config.TEST_PATHS, "w")
+        #     f.write("\n".join(testImages))
+        #     f.close()
+        return train_images, test_images, train_masks, test_masks
+
+    def transform_dataset(self, config):
+        # define transformations
+        transformations = transforms.Compose(
+            [
+                transforms.ToPILImage(),
+                transforms.Resize((config.height, config.width)),
+                transforms.ToTensor(),
+            ]
+        )
+        return transformations
+
+    def setup_dataset(
+        self,
+        config,
+        train_images,
+        train_masks,
+        test_images,
+        test_masks,
+        transformations,
+    ):
+        # create the train and test datasets
+        train_ds = SegmentationDataset(
+            imagePaths=train_images,
+            maskPaths=train_masks,
+            transforms=transformations,
+        )
+        test_ds = SegmentationDataset(
+            imagePaths=test_images,
+            maskPaths=test_masks,
+            transforms=transformations,
+        )
+        logging.info(f"Found {len(train_ds)} examples in the training set")
+        logging.info(f"Found {len(test_ds)} examples in the test set")
+        # create the training and test data loaders
+        train_loader = DataLoader(
+            dataset=train_ds,
+            shuffle=True,
+            batch_size=config.batch_size,
+            pin_memory=config.pin_memory,
+            num_workers=os.cpu_count(),
+        )
+        test_loader = DataLoader(
+            dataset=test_ds,
+            shuffle=False,
+            batch_size=config.batch_size,
+            pin_memory=config.pin_memory,
+            num_workers=os.cpu_count(),
+        )
+
+        # calculate steps per epoch for training and test set
+        self.train_steps = len(train_ds) // config.batch_size
+        self.test_steps = len(test_ds) // config.batch_size
+
+        return train_loader, test_loader
+
+    def init_unet(self, config):
+        # initialize our UNet model
+        return UNet().to(config.device)
+
+    def init_optmizer_and_loss(self, unet, config):
+        # initialize loss function and optimizer
+        loss_func = BCEWithLogitsLoss()
+        opt = Adam(params=unet.parameters(), lr=config.learning_rate)
+        return opt, loss_func
+
+    @measure_runtime
+    def train_unet(
+        self, config, model, opt, loss_func, train_loader, test_loader
+    ):
+        logging.info("Network training started")
+        # initialize a dictionary to store training history
+        H = {"epoch": [], "train_loss": [], "test_loss": []}
+        for e in range(config.num_epochs):
+            # set the model in training mode
+            model.train()
+            # initialize the total training and validation loss
+            total_train_loss = 0
+            total_test_loss = 0
+            # loop over the training set
+            for i, (x, y) in enumerate(train_loader):
+                # send the input to the device
+                (x, y) = (x.to(config.device), y.to(config.device))
+                # perform a forward pass and calculate the training loss
+                pred = model(x)
+                loss = loss_func(pred, y)
+                # first, zero out any previously accumulated gradients, then
+                # perform backpropagation, and then update model parameters
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
+                # add the loss to the total training loss so far
+                total_train_loss += loss
+            # switch off autograd
+            with torch.no_grad():
+                # set the model in evaluation mode
+                model.eval()
+                # loop over the validation set
+                for x, y in test_loader:
+                    # send the input to the device
+                    (x, y) = (x.to(config.device), y.to(config.device))
+                    # make the predictions and calculate the validation loss
+                    pred = model(x)
+                    total_test_loss += loss_func(pred, y)
+            # calculate the average training and validation loss
+            avg_train_loss = total_train_loss / self.train_steps
+            avg_test_loss = total_test_loss / self.test_steps
+            # update our training history
+            H["epoch"].append(e + 1)
+            H["train_loss"].append(avg_train_loss.cpu().detach().numpy())
+            H["test_loss"].append(avg_test_loss.cpu().detach().numpy())
+            # print the model training and validation information
+            print("[INFO] EPOCH: {}/{}".format(e + 1, config.num_epochs))
+            print(
+                "Train loss: {:.6f}, Test loss: {:.4f}".format(
+                    avg_train_loss, avg_test_loss
+                )
+            )
+
+        return model
+
+    def save_model(self, config, model):
+        try:
+            path = os.path.join(config.path, config.mdl_name)
+            torch.save(model, path)
+        except Exception as e:
+            logging.critical(
+                f"The model could not be saved with the error:\n{e}"
+            )
+            raise SystemError(
+                f"The model could not be saved with the error:\n{e}"
+            )
+        else:
+            logging.info(f"Model saved succesfully at the path '{path}'")
+
+    def train(self):
+        config = self.config
+        (
+            train_images,
+            test_images,
+            train_masks,
+            test_masks,
+        ) = self.split_dataset(config=config.dataset)
+        trasnformations = self.transform_dataset(config=config.input_image)
+        (
+            train_loader,
+            test_loader,
+        ) = self.setup_dataset(
+            config=config.params,
+            train_images=train_images,
+            train_masks=train_masks,
+            test_images=test_images,
+            test_masks=test_masks,
+            transformations=trasnformations,
+        )
+        unet = self.init_unet(config=config.params)
+        opt, loss = self.init_optmizer_and_loss(
+            unet=unet, config=config.params
+        )
+        unet = self.train_unet(
+            config=config.params,
+            opt=opt,
+            model=unet,
+            loss_func=loss,
+            train_loader=train_loader,
+            test_loader=test_loader,
+        )
+        self.save_model(config=config.outputs, model=unet)
+
+
+if __name__ == "__main__":
+    unet = TrainUnet(config="settings.json")
+
+    unet.train()
