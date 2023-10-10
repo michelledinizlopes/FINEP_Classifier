@@ -145,14 +145,16 @@ class TrainUnet:
         opt = Adam(params=unet.parameters(), lr=config.learning_rate)
         return opt, loss_func
 
-    @measure_runtime()
-    def train_unet(self, config, opt, loss_func, train_loader, test_loader):
-        print("[INFO] training the network...")
+    @measure_runtime
+    def train_unet(
+        self, config, model, opt, loss_func, train_loader, test_loader
+    ):
+        logging.info("Network training started")
         # initialize a dictionary to store training history
         H = {"epoch": [], "train_loss": [], "test_loss": []}
-        for e in tqdm(range(config.num_epochs)):
+        for e in range(config.num_epochs):
             # set the model in training mode
-            unet.train()
+            model.train()
             # initialize the total training and validation loss
             total_train_loss = 0
             total_test_loss = 0
@@ -161,7 +163,7 @@ class TrainUnet:
                 # send the input to the device
                 (x, y) = (x.to(config.device), y.to(config.device))
                 # perform a forward pass and calculate the training loss
-                pred = unet(x)
+                pred = model(x)
                 loss = loss_func(pred, y)
                 # first, zero out any previously accumulated gradients, then
                 # perform backpropagation, and then update model parameters
@@ -173,13 +175,13 @@ class TrainUnet:
             # switch off autograd
             with torch.no_grad():
                 # set the model in evaluation mode
-                unet.eval()
+                model.eval()
                 # loop over the validation set
                 for x, y in test_loader:
                     # send the input to the device
                     (x, y) = (x.to(config.device), y.to(config.device))
                     # make the predictions and calculate the validation loss
-                    pred = unet(x)
+                    pred = model(x)
                     total_test_loss += loss_func(pred, y)
             # calculate the average training and validation loss
             avg_train_loss = total_train_loss / self.train_steps
@@ -196,18 +198,21 @@ class TrainUnet:
                 )
             )
 
-        return unet
+        return model
 
     def save_model(self, config, model):
         try:
-            torch.save(model, os.path.join(config.path, config.mdl_name))
+            path = os.path.join(config.path, config.mdl_name)
+            torch.save(model, path)
         except Exception as e:
             logging.critical(
-                f"The model could not be saved with the error: {e}"
+                f"The model could not be saved with the error:\n{e}"
             )
             raise SystemError(
-                f"The model could not be saved with the error: {e}"
+                f"The model could not be saved with the error:\n{e}"
             )
+        else:
+            logging.info(f"Model saved succesfully at the path '{path}'")
 
     def train(self):
         config = self.config
@@ -236,10 +241,12 @@ class TrainUnet:
         unet = self.train_unet(
             config=config.params,
             opt=opt,
+            model=unet,
             loss_func=loss,
             train_loader=train_loader,
             test_loader=test_loader,
         )
+        self.save_model(config=config.outputs, model=unet)
 
 
 if __name__ == "__main__":
