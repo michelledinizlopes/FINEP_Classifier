@@ -1,10 +1,9 @@
-# import csv
+import csv
 import logging
 import os
 from typing import Literal, Optional, Union
 
 import torch
-from torch import tensor
 from torch.nn import BCEWithLogitsLoss
 from torch.optim import Adam
 from torch.utils.data import DataLoader
@@ -75,6 +74,7 @@ class TrainUnet:
             "train_dice": [],
             "test_dice": [],
         }
+        self.model_path = os.path.join(config.outpus.path, "model")
 
     def split_dataset(self, config):
         file_pairs = join_jpg_files(root_dir=config.path, cut=config.slices)
@@ -226,8 +226,8 @@ class TrainUnet:
 
     def save_model(self, config, model):
         try:
-            path = os.path.join(config.path, config.mdl_name)
-            torch.save(model, path)
+            model_path = os.path.join(self.model_path, config.mdl_name)
+            torch.save(model, model_path)
         except Exception as e:
             logging.critical(
                 f"The model could not be saved with the error:\n{e}"
@@ -236,7 +236,32 @@ class TrainUnet:
                 f"The model could not be saved with the error:\n{e}"
             )
         else:
-            logging.info(f"Model saved succesfully at the path '{path}'")
+            logging.info(f"Model saved succesfully at the path '{model_path}'")
+
+    def save_metrics(self):
+        csv_filename = os.path.join(self.model_path, "metrics.csv")
+        with open(csv_filename, mode="w", newline="") as file:
+            writer = csv.DictWriter(
+                file,
+                fieldnames=[
+                    "epoch",
+                    "train_loss",
+                    "test_loss",
+                    "train_dice",
+                    "test_dice",
+                ],
+            )
+            writer.writeheader()
+            for i in range(len(self.history["epoch"])):
+                writer.writerow(
+                    {
+                        "epoch": self.history["epoch"][i],
+                        "train_loss": self.history["train_loss"][i],
+                        "test_loss": self.history["test_loss"][i],
+                        "train_dice": self.history["train_dice"][i],
+                        "test_dice": self.history["test_dice"][i],
+                    }
+                )
 
     def train(self):
         config = self.config
@@ -271,6 +296,7 @@ class TrainUnet:
             test_loader=test_loader,
         )
         self.save_model(config=config.outputs, model=unet)
+        self.save_metrics()
 
 
 if __name__ == "__main__":
