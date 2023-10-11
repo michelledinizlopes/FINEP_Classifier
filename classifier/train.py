@@ -7,6 +7,7 @@ import torch
 from torch.nn import BCEWithLogitsLoss
 from torch.optim import Adam
 from torch.utils.data import DataLoader
+from torchmetrics.classification import Dice
 from torchvision import transforms
 from tqdm import tqdm
 
@@ -66,7 +67,13 @@ class TrainUnet:
                 image_height=image_height,
             )
             self.config = Settings(**conf)
-        self.history = {"epoch": [], "train_loss": [], "test_loss": []}
+        self.history = {
+            "epoch": [],
+            "train_loss": [],
+            "test_loss": [],
+            "train_dice": [],
+            "test_dice": [],
+        }
 
     def split_dataset(self, config):
         file_pairs = join_jpg_files(root_dir=config.path, cut=config.slices)
@@ -152,12 +159,15 @@ class TrainUnet:
     ):
         logging.info("Network training started")
         # initialize a dictionary to store training history
+        dice = Dice(average="micro", zero_division=1)
         for e in tqdm(range(config.num_epochs)):
             # set the model in training mode
             model.train()
             # initialize the total training and validation loss
             total_train_loss = 0
             total_test_loss = 0
+            total_train_dice = 0
+            total_test_dice = 0
             # loop over the training set
             for i, (x, y) in enumerate(train_loader):
                 # send the input to the device
@@ -172,6 +182,7 @@ class TrainUnet:
                 opt.step()
                 # add the loss to the total training loss so far
                 total_train_loss += loss
+                total_train_dice += dice(pred, y)
             # switch off autograd
             with torch.no_grad():
                 # set the model in evaluation mode
@@ -183,9 +194,12 @@ class TrainUnet:
                     # make the predictions and calculate the validation loss
                     pred = model(x)
                     total_test_loss += loss_func(pred, y)
+                    total_test_dice += dice(pred, y)
             # calculate the average training and validation loss
             avg_train_loss = total_train_loss / self.train_steps
             avg_test_loss = total_test_loss / self.test_steps
+            avg_train_dice = total_train_dice / self.train_steps
+            avg_test_dice = total_test_dice / self.test_steps
             # update our training history
             self.history["epoch"].append(e + 1)
             self.history["train_loss"].append(
@@ -194,14 +208,21 @@ class TrainUnet:
             self.history["test_loss"].append(
                 avg_test_loss.cpu().detach().numpy()
             )
+            self.history["train_dice"].append(
+                avg_train_dice.cpu().detach().numpy()
+            )
+            self.history["test_dice"].append(
+                avg_test_dice.cpu().detach().numpy()
+            )
             # print the model training and validation information
             logging.debug(
                 "[INFO] EPOCH: {}/{}".format(e + 1, config.num_epochs)
             )
             logging.debug(
-                "Train loss: {:.6f}, Test loss: {:.4f}".format(
-                    avg_train_loss, avg_test_loss
-                )
+                f"Train loss: {avg_train_loss:.6f}, "
+                f"Test loss: {avg_test_loss:.4f}, "
+                f"Train dice: {avg_train_dice:.6f}, "
+                f"Test dice: {avg_test_dice:.4f}"
             )
 
         return model
