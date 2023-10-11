@@ -183,7 +183,7 @@ class TrainUnet:
                 opt.step()
                 # add the loss to the total training loss so far
                 total_train_loss += loss
-                train_dice = dice(tensor(pred), tensor(y))
+                train_dice = dice(pred.clone().detach(), y.long())
             # switch off autograd
             with torch.no_grad():
                 # set the model in evaluation mode
@@ -195,7 +195,7 @@ class TrainUnet:
                     # make the predictions and calculate the validation loss
                     pred = model(x)
                     total_test_loss += loss_func(pred, y)
-                    test_dice = dice(tensor(pred), tensor(y))
+                    test_dice = dice(pred.clone().detach(), y.long())
             # calculate the average training and validation loss
             avg_train_loss = total_train_loss / self.train_steps
             avg_test_loss = total_test_loss / self.test_steps
