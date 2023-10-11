@@ -75,6 +75,8 @@ class TrainUnet:
             "test_dice": [],
         }
         self.model_path = os.path.join(self.config.outputs.path, "model")
+        if os.path.exists(self.model_path) is not True:
+            os.makedirs(self.model_path)
 
     def split_dataset(self, config):
         file_pairs = join_jpg_files(root_dir=config.path, cut=config.slices)
@@ -83,10 +85,15 @@ class TrainUnet:
             test_split=config.test_split,
         )
 
-        #     print("[INFO] saving testing image paths...")
-        #     f = open(config.TEST_PATHS, "w")
-        #     f.write("\n".join(testImages))
-        #     f.close()
+        try:
+            print("[INFO] saving testing image paths...")
+            with open(
+                os.path.join(self.model_path, "test_images.txt"), "w"
+            ) as f:
+                f.write("\n".join(test_images))
+        except Exception as e:
+            logging.critical("Was not possible to save the test images paths")
+            raise RuntimeError(f"The saving process raised the error: {e}")
         return train_images, test_images, train_masks, test_masks
 
     def transform_dataset(self, config):
