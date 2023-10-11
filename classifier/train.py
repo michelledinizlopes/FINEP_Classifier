@@ -160,7 +160,7 @@ class TrainUnet:
     ):
         logging.info("Network training started")
         # initialize a dictionary to store training history
-        dice = Dice(average="micro", zero_division=1)
+        dice = Dice(average="micro", zero_division=1).to(config.device)
         for e in tqdm(range(config.num_epochs)):
             # set the model in training mode
             model.train()
