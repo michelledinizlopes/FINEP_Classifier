@@ -74,7 +74,7 @@ class TrainUnet:
             "train_dice": [],
             "test_dice": [],
         }
-        self.model_path = os.path.join(config.outpus.path, "model")
+        self.model_path = os.path.join(config.outputs.path, "model")
 
     def split_dataset(self, config):
         file_pairs = join_jpg_files(root_dir=config.path, cut=config.slices)
