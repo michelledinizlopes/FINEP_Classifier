@@ -4,6 +4,7 @@ import os
 from typing import Literal, Optional, Union
 
 import torch
+from torch import tensor
 from torch.nn import BCEWithLogitsLoss
 from torch.optim import Adam
 from torch.utils.data import DataLoader
@@ -166,8 +167,8 @@ class TrainUnet:
             # initialize the total training and validation loss
             total_train_loss = 0
             total_test_loss = 0
-            total_train_dice = 0
-            total_test_dice = 0
+            train_dice = 0
+            test_dice = 0
             # loop over the training set
             for i, (x, y) in enumerate(train_loader):
                 # send the input to the device
@@ -182,7 +183,7 @@ class TrainUnet:
                 opt.step()
                 # add the loss to the total training loss so far
                 total_train_loss += loss
-                total_train_dice += dice(pred, y)
+                train_dice = dice(tensor(pred), tensor(y))
             # switch off autograd
             with torch.no_grad():
                 # set the model in evaluation mode
@@ -194,12 +195,10 @@ class TrainUnet:
                     # make the predictions and calculate the validation loss
                     pred = model(x)
                     total_test_loss += loss_func(pred, y)
-                    total_test_dice += dice(pred, y)
+                    test_dice = dice(tensor(pred), tensor(y))
             # calculate the average training and validation loss
             avg_train_loss = total_train_loss / self.train_steps
             avg_test_loss = total_test_loss / self.test_steps
-            avg_train_dice = total_train_dice / self.train_steps
-            avg_test_dice = total_test_dice / self.test_steps
             # update our training history
             self.history["epoch"].append(e + 1)
             self.history["train_loss"].append(
@@ -209,11 +208,9 @@ class TrainUnet:
                 avg_test_loss.cpu().detach().numpy()
             )
             self.history["train_dice"].append(
-                avg_train_dice.cpu().detach().numpy()
+                train_dice.cpu().detach().numpy()
             )
-            self.history["test_dice"].append(
-                avg_test_dice.cpu().detach().numpy()
-            )
+            self.history["test_dice"].append(test_dice.cpu().detach().numpy())
             # print the model training and validation information
             logging.debug(
                 "[INFO] EPOCH: {}/{}".format(e + 1, config.num_epochs)
@@ -221,8 +218,8 @@ class TrainUnet:
             logging.debug(
                 f"Train loss: {avg_train_loss:.6f}, "
                 f"Test loss: {avg_test_loss:.4f}, "
-                f"Train dice: {avg_train_dice:.6f}, "
-                f"Test dice: {avg_test_dice:.4f}"
+                f"Train dice: {train_dice:.6f}, "
+                f"Test dice: {test_dice:.4f}"
             )
 
         return model
