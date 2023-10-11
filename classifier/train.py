@@ -152,7 +152,7 @@ class TrainUnet:
         logging.info("Network training started")
         # initialize a dictionary to store training history
         H = {"epoch": [], "train_loss": [], "test_loss": []}
-        for e in range(config.num_epochs):
+        for e in tqdm(range(config.num_epochs)):
             # set the model in training mode
             model.train()
             # initialize the total training and validation loss
