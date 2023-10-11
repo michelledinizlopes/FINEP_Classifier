@@ -66,6 +66,7 @@ class TrainUnet:
                 image_height=image_height,
             )
             self.config = Settings(**conf)
+            self.history = {"epoch": [], "train_loss": [], "test_loss": []}
 
     def split_dataset(self, config):
         file_pairs = join_jpg_files(root_dir=config.path, cut=config.slices)
@@ -151,7 +152,6 @@ class TrainUnet:
     ):
         logging.info("Network training started")
         # initialize a dictionary to store training history
-        H = {"epoch": [], "train_loss": [], "test_loss": []}
         for e in tqdm(range(config.num_epochs)):
             # set the model in training mode
             model.train()
@@ -187,12 +187,18 @@ class TrainUnet:
             avg_train_loss = total_train_loss / self.train_steps
             avg_test_loss = total_test_loss / self.test_steps
             # update our training history
-            H["epoch"].append(e + 1)
-            H["train_loss"].append(avg_train_loss.cpu().detach().numpy())
-            H["test_loss"].append(avg_test_loss.cpu().detach().numpy())
+            self.history["epoch"].append(e + 1)
+            self.history["train_loss"].append(
+                avg_train_loss.cpu().detach().numpy()
+            )
+            self.history["test_loss"].append(
+                avg_test_loss.cpu().detach().numpy()
+            )
             # print the model training and validation information
-            print("[INFO] EPOCH: {}/{}".format(e + 1, config.num_epochs))
-            print(
+            logging.debug(
+                "[INFO] EPOCH: {}/{}".format(e + 1, config.num_epochs)
+            )
+            logging.debug(
                 "Train loss: {:.6f}, Test loss: {:.4f}".format(
                     avg_train_loss, avg_test_loss
                 )
