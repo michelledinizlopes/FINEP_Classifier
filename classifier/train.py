@@ -66,7 +66,7 @@ class TrainUnet:
                 image_height=image_height,
             )
             self.config = Settings(**conf)
-            self.history = {"epoch": [], "train_loss": [], "test_loss": []}
+        self.history = {"epoch": [], "train_loss": [], "test_loss": []}
 
     def split_dataset(self, config):
         file_pairs = join_jpg_files(root_dir=config.path, cut=config.slices)
