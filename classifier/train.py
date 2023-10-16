@@ -1,4 +1,4 @@
-# import csv
+import csv
 import logging
 import os
 from typing import Literal, Optional, Union
@@ -7,6 +7,7 @@ import torch
 from torch.nn import BCEWithLogitsLoss
 from torch.optim import Adam
 from torch.utils.data import DataLoader
+from torchmetrics.classification import Dice
 from torchvision import transforms
 from tqdm import tqdm
 
@@ -66,7 +67,16 @@ class TrainUnet:
                 image_height=image_height,
             )
             self.config = Settings(**conf)
-        self.history = {"epoch": [], "train_loss": [], "test_loss": []}
+        self.history = {
+            "epoch": [],
+            "train_loss": [],
+            "test_loss": [],
+            "train_dice": [],
+            "test_dice": [],
+        }
+        self.model_path = os.path.join(self.config.outputs.path, "model")
+        if os.path.exists(self.model_path) is not True:
+            os.makedirs(self.model_path)
 
     def split_dataset(self, config):
         file_pairs = join_jpg_files(root_dir=config.path, cut=config.slices)
@@ -75,10 +85,15 @@ class TrainUnet:
             test_split=config.test_split,
         )
 
-        #     print("[INFO] saving testing image paths...")
-        #     f = open(config.TEST_PATHS, "w")
-        #     f.write("\n".join(testImages))
-        #     f.close()
+        try:
+            print("[INFO] saving testing image paths...")
+            with open(
+                os.path.join(self.model_path, "test_images.txt"), "w"
+            ) as f:
+                f.write("\n".join(test_images))
+        except Exception as e:
+            logging.critical("Was not possible to save the test images paths")
+            raise RuntimeError(f"The saving process raised the error: {e}")
         return train_images, test_images, train_masks, test_masks
 
     def transform_dataset(self, config):
@@ -152,12 +167,15 @@ class TrainUnet:
     ):
         logging.info("Network training started")
         # initialize a dictionary to store training history
+        dice = Dice(average="micro", zero_division=1).to(config.device)
         for e in tqdm(range(config.num_epochs)):
             # set the model in training mode
             model.train()
             # initialize the total training and validation loss
             total_train_loss = 0
             total_test_loss = 0
+            train_dice = 0
+            test_dice = 0
             # loop over the training set
             for i, (x, y) in enumerate(train_loader):
                 # send the input to the device
@@ -172,6 +190,7 @@ class TrainUnet:
                 opt.step()
                 # add the loss to the total training loss so far
                 total_train_loss += loss
+                train_dice = dice(pred.clone().detach(), y.long())
             # switch off autograd
             with torch.no_grad():
                 # set the model in evaluation mode
@@ -183,6 +202,7 @@ class TrainUnet:
                     # make the predictions and calculate the validation loss
                     pred = model(x)
                     total_test_loss += loss_func(pred, y)
+                    test_dice = dice(pred.clone().detach(), y.long())
             # calculate the average training and validation loss
             avg_train_loss = total_train_loss / self.train_steps
             avg_test_loss = total_test_loss / self.test_steps
@@ -194,22 +214,27 @@ class TrainUnet:
             self.history["test_loss"].append(
                 avg_test_loss.cpu().detach().numpy()
             )
+            self.history["train_dice"].append(
+                train_dice.cpu().detach().numpy()
+            )
+            self.history["test_dice"].append(test_dice.cpu().detach().numpy())
             # print the model training and validation information
             logging.debug(
                 "[INFO] EPOCH: {}/{}".format(e + 1, config.num_epochs)
             )
             logging.debug(
-                "Train loss: {:.6f}, Test loss: {:.4f}".format(
-                    avg_train_loss, avg_test_loss
-                )
+                f"Train loss: {avg_train_loss:.6f}, "
+                f"Test loss: {avg_test_loss:.4f}, "
+                f"Train dice: {train_dice:.6f}, "
+                f"Test dice: {test_dice:.4f}"
             )
 
         return model
 
     def save_model(self, config, model):
         try:
-            path = os.path.join(config.path, config.mdl_name)
-            torch.save(model, path)
+            model_path = os.path.join(self.model_path, config.mdl_name)
+            torch.save(model, model_path)
         except Exception as e:
             logging.critical(
                 f"The model could not be saved with the error:\n{e}"
@@ -218,7 +243,32 @@ class TrainUnet:
                 f"The model could not be saved with the error:\n{e}"
             )
         else:
-            logging.info(f"Model saved succesfully at the path '{path}'")
+            logging.info(f"Model saved succesfully at the path '{model_path}'")
+
+    def save_metrics(self):
+        csv_filename = os.path.join(self.model_path, "metrics.csv")
+        with open(csv_filename, mode="w", newline="") as file:
+            writer = csv.DictWriter(
+                file,
+                fieldnames=[
+                    "epoch",
+                    "train_loss",
+                    "test_loss",
+                    "train_dice",
+                    "test_dice",
+                ],
+            )
+            writer.writeheader()
+            for i in range(len(self.history["epoch"])):
+                writer.writerow(
+                    {
+                        "epoch": self.history["epoch"][i],
+                        "train_loss": self.history["train_loss"][i],
+                        "test_loss": self.history["test_loss"][i],
+                        "train_dice": self.history["train_dice"][i],
+                        "test_dice": self.history["test_dice"][i],
+                    }
+                )
 
     def train(self):
         config = self.config
@@ -253,6 +303,7 @@ class TrainUnet:
             test_loader=test_loader,
         )
         self.save_model(config=config.outputs, model=unet)
+        self.save_metrics()
 
 
 if __name__ == "__main__":
