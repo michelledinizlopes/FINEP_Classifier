@@ -1,0 +1,5 @@
+[development]
+DD_API_KEY = "9028d32475b58dabaf0a07d61819b510"
+DD_APP_KEY = "b64ea90bd5b8e4b34aa7db983f40f5c7a5790765"
+DD_SITE ="us5.datadoghq.com"
+ENV = "DEV"

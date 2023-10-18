@@ -199,3 +199,5 @@ docker-compose.yml
 # project dirs and files
 notebooks/data
 notebooks/data/*
+# Ignore dynaconf secret files
+.secrets.*

@@ -4,6 +4,7 @@ import os
 from typing import Literal, Optional, Union
 
 import torch
+from dotenv import load_dotenv
 from torch.nn import BCEWithLogitsLoss
 from torch.optim import Adam
 from torch.utils.data import DataLoader
@@ -20,6 +21,8 @@ from classifier.dataset_setup import build_dataset, join_jpg_files
 from classifier.model import UNet
 from classifier.utils import params_to_settings
 from classifier.utils.utils import measure_runtime
+
+load_dotenv()
 
 
 class TrainUnet:
@@ -42,7 +45,6 @@ class TrainUnet:
         image_width: Optional[int] = 128,
         image_height: Optional[int] = 128,
     ) -> None:
-        setup_logger(filename="logging.log")
         if config:
             if isinstance(config, str):
                 self.config = parse_settings(config)
@@ -307,6 +309,12 @@ class TrainUnet:
 
 
 if __name__ == "__main__":
+    setup_logger(
+        logger_name="FINEP-Classifier",
+        service_name="unet-classifier",
+        filename="logging.log",
+        level="debug",
+    )
     unet = TrainUnet(config="settings.json")
 
     unet.train()

@@ -1,11 +1,11 @@
 {   
     "dataset": {
-        "path": null,
+        "path": "/home/andre/gitworkspace/ENACOM/FINEP/DATASETS/splitted_classifier_3",
         "test_split": 0.3,
         "slices": "axial"
     },
     "outputs": {
-        "path": null,
+        "path": "outputs",
         "mdl_name": "unet_train.pth"
     },
     "params": {
