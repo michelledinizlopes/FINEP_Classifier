@@ -3,8 +3,12 @@ import logging
 import os
 from typing import Literal, Optional, Union
 
+import mlflow
+import mlflow.sklearn
 import torch
 from dotenv import load_dotenv
+
+# from mlflow.models import infer_signature
 from torch.nn import BCEWithLogitsLoss
 from torch.optim import Adam
 from torch.utils.data import DataLoader
@@ -21,6 +25,9 @@ from classifier.dataset_setup import build_dataset, join_jpg_files
 from classifier.model import UNet
 from classifier.utils import params_to_settings
 from classifier.utils.utils import measure_runtime
+
+# from urllib.parse import urlparse
+
 
 load_dotenv()
 
@@ -165,71 +172,92 @@ class TrainUnet:
 
     @measure_runtime
     def train_unet(
-        self, config, model, opt, loss_func, train_loader, test_loader
+        self, config, model, opt, loss_func, train_loader, test_loader, params
     ):
-        logging.info("Network training started")
-        # initialize a dictionary to store training history
-        dice = Dice(average="micro", zero_division=1).to(config.device)
-        for e in tqdm(range(config.num_epochs)):
-            # set the model in training mode
-            model.train()
-            # initialize the total training and validation loss
-            total_train_loss = 0
-            total_test_loss = 0
-            train_dice = 0
-            test_dice = 0
-            # loop over the training set
-            for i, (x, y) in enumerate(train_loader):
-                # send the input to the device
-                (x, y) = (x.to(config.device), y.to(config.device))
-                # perform a forward pass and calculate the training loss
-                pred = model(x)
-                loss = loss_func(pred, y)
-                # first, zero out any previously accumulated gradients, then
-                # perform backpropagation, and then update model parameters
-                opt.zero_grad()
-                loss.backward()
-                opt.step()
-                # add the loss to the total training loss so far
-                total_train_loss += loss
-                train_dice = dice(pred.clone().detach(), y.long())
-            # switch off autograd
-            with torch.no_grad():
-                # set the model in evaluation mode
-                model.eval()
-                # loop over the validation set
-                for x, y in test_loader:
+        with mlflow.start_run():
+            logging.info("Network training started")
+            mlflow.log_params(params=dict(params))
+            logging.info(f"Training params: {params}")
+            # initialize a dictionary to store training history
+            dice = Dice(average="samples", zero_division=1).to(config.device)
+            for e in tqdm(range(config.num_epochs)):
+                # set the model in training mode
+                model.train()
+                # initialize the total training and validation loss
+                total_train_loss = 0
+                total_test_loss = 0
+                train_dice = 0
+                test_dice = 0
+                # loop over the training set
+                for i, (x, y) in enumerate(train_loader):
                     # send the input to the device
                     (x, y) = (x.to(config.device), y.to(config.device))
-                    # make the predictions and calculate the validation loss
+                    # perform a forward pass and calculate the training loss
                     pred = model(x)
-                    total_test_loss += loss_func(pred, y)
-                    test_dice = dice(pred.clone().detach(), y.long())
-            # calculate the average training and validation loss
-            avg_train_loss = total_train_loss / self.train_steps
-            avg_test_loss = total_test_loss / self.test_steps
-            # update our training history
-            self.history["epoch"].append(e + 1)
-            self.history["train_loss"].append(
-                avg_train_loss.cpu().detach().numpy()
-            )
-            self.history["test_loss"].append(
-                avg_test_loss.cpu().detach().numpy()
-            )
-            self.history["train_dice"].append(
-                train_dice.cpu().detach().numpy()
-            )
-            self.history["test_dice"].append(test_dice.cpu().detach().numpy())
-            # print the model training and validation information
-            logging.debug(
-                "[INFO] EPOCH: {}/{}".format(e + 1, config.num_epochs)
-            )
-            logging.debug(
-                f"Train loss: {avg_train_loss:.6f}, "
-                f"Test loss: {avg_test_loss:.4f}, "
-                f"Train dice: {train_dice:.6f}, "
-                f"Test dice: {test_dice:.4f}"
-            )
+                    loss = loss_func(pred, y)
+                    # first, zero out any previously accumulated
+                    # gradients, then perform backpropagation, and
+                    # then update model parameters
+                    opt.zero_grad()
+                    loss.backward()
+                    opt.step()
+                    # add the loss to the total training loss so far
+                    total_train_loss += loss
+                    train_dice = dice(pred.clone().detach(), y.long())
+                # switch off autograd
+                with torch.no_grad():
+                    # set the model in evaluation mode
+                    model.eval()
+                    # loop over the validation set
+                    for x, y in test_loader:
+                        # send the input to the device
+                        (x, y) = (x.to(config.device), y.to(config.device))
+                        # make the predictions and calculate the
+                        # validation loss
+                        pred = model(x)
+                        total_test_loss += loss_func(pred, y)
+                        test_dice = dice(pred.clone().detach(), y.long())
+                # calculate the average training and validation loss
+                avg_train_loss = total_train_loss / self.train_steps
+                avg_test_loss = total_test_loss / self.test_steps
+                # update our training history
+                self.history["epoch"].append(e + 1)
+                self.history["train_loss"].append(
+                    avg_train_loss.cpu().detach().numpy()
+                )
+                self.history["test_loss"].append(
+                    avg_test_loss.cpu().detach().numpy()
+                )
+                self.history["train_dice"].append(
+                    train_dice.cpu().detach().numpy()
+                )
+                self.history["test_dice"].append(
+                    test_dice.cpu().detach().numpy()
+                )
+                mlflow.log_metrics(
+                    metrics={
+                        "epoch": e + 1,
+                        "train_loss": float(
+                            avg_train_loss.cpu().detach().numpy()
+                        ),
+                        "test_loss": float(
+                            avg_test_loss.cpu().detach().numpy()
+                        ),
+                        "train_dice": float(train_dice.cpu().detach().numpy()),
+                        "test_dice": float(test_dice.cpu().detach().numpy()),
+                    },
+                    step=e + 1,
+                )
+                # print the model training and validation information
+                logging.debug(
+                    "[INFO] EPOCH: {}/{}".format(e + 1, config.num_epochs)
+                )
+                logging.debug(
+                    f"Train loss: {avg_train_loss:.6f}, "
+                    f"Test loss: {avg_test_loss:.4f}, "
+                    f"Train dice: {train_dice:.6f}, "
+                    f"Test dice: {test_dice:.4f}"
+                )
 
         return model
 
@@ -303,6 +331,7 @@ class TrainUnet:
             loss_func=loss,
             train_loader=train_loader,
             test_loader=test_loader,
+            params=config,
         )
         self.save_model(config=config.outputs, model=unet)
         self.save_metrics()
