@@ -3,19 +3,25 @@ from itertools import product
 from classifier.core.logger.logger import setup_logger
 from classifier.train import TrainUnet
 
+datasets = ["/home/michelle/FINEP/DATASETS/splitted_classifier_3"]
 test_splits = [0.1, 0.2, 0.3]
 learning_rate = [0.01, 0.001, 0.0001]
 num_epochs = [n for n in range(10, 81, 10)]
 
 i = 0
-for t_split, lr, n_epochs in product(test_splits, learning_rate, num_epochs):
+for dataset, t_split, lr, n_epochs in product(
+    datasets, test_splits, learning_rate, num_epochs
+):
     params = {
         "dataset": {
-            "path": "dataset",
+            "path": dataset,
             "test_split": t_split,
             "slices": "axial",
         },
-        "outputs": {"path": f"outputs{i}", "mdl_name": "unet_train.pth"},
+        "outputs": {
+            "path": f"/home/michelle/FINEP/OUTPUTS/mlflow_output/outputs{i}",
+            "mdl_name": "unet_train.pth",
+        },
         "params": {
             "device": "cuda",
             "num_channels": 1,
