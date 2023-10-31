@@ -1,5 +1,6 @@
 # import the necessary packages
 import cv2
+import numpy as np
 from torch.utils.data import Dataset
 
 
@@ -23,6 +24,7 @@ class SegmentationDataset(Dataset):
         image = cv2.imread(imagePath)
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         mask = cv2.imread(self.maskPaths[idx], 0)
+        # mask = mask.astype(bool)
         # check to see if we are applying any transformations
         if self.transforms is not None:
             # apply the transformations to both image and its mask

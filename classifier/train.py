@@ -9,7 +9,7 @@ import torch
 from dotenv import load_dotenv
 
 # from mlflow.models import infer_signature
-from torch.nn import BCEWithLogitsLoss
+from torch.nn import BCELoss, BCEWithLogitsLoss
 from torch.optim import Adam
 from torch.utils.data import DataLoader
 from torchmetrics.classification import Dice
@@ -166,7 +166,7 @@ class TrainUnet:
 
     def init_optmizer_and_loss(self, unet, config):
         # initialize loss function and optimizer
-        loss_func = BCEWithLogitsLoss()
+        loss_func = BCELoss()
         opt = Adam(params=unet.parameters(), lr=config.learning_rate)
         return opt, loss_func
 
@@ -194,6 +194,7 @@ class TrainUnet:
                     (x, y) = (x.to(config.device), y.to(config.device))
                     # perform a forward pass and calculate the training loss
                     pred = model(x)
+                    pred = torch.sigmoid(pred)
                     loss = loss_func(pred, y)
                     # first, zero out any previously accumulated
                     # gradients, then perform backpropagation, and
@@ -215,6 +216,7 @@ class TrainUnet:
                         # make the predictions and calculate the
                         # validation loss
                         pred = model(x)
+                        pred = torch.sigmoid(pred)
                         total_test_loss += loss_func(pred, y)
                         test_dice = dice(pred.clone().detach(), y.long())
                 # calculate the average training and validation loss

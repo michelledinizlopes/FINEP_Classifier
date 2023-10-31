@@ -3,7 +3,9 @@ from itertools import product
 from classifier.core.logger.logger import setup_logger
 from classifier.train import TrainUnet
 
-datasets = ["/home/michelle/FINEP/DATASETS/splitted_classifier_3"]
+datasets = [
+    "/home/andre/gitworkspace/ENACOM/FINEP/DATASETS/splitted_classifier_3"
+]
 test_splits = [0.1, 0.2, 0.3]
 learning_rate = [0.01, 0.001, 0.0001]
 num_epochs = [n for n in range(10, 81, 10)]
@@ -19,7 +21,7 @@ for dataset, t_split, lr, n_epochs in product(
             "slices": "axial",
         },
         "outputs": {
-            "path": f"/home/michelle/FINEP/OUTPUTS/mlflow_output/outputs{i}",
+            "path": f"mlflow_output/outputs{i}",
             "mdl_name": "unet_train.pth",
         },
         "params": {

@@ -1,11 +1,11 @@
 {   
     "dataset": {
-        "path": "/home/andre/gitworkspace/ENACOM/FINEP/DATASETS/splitted_classifier_3",
-        "test_split": 0.3,
-        "slices": "axial"
+        "path": "/home/andre/Downloads/Dataset_classifier_coronal_2d_filtered",
+        "test_split": 0.1,
+        "slices": "coronal"
     },
     "outputs": {
-        "path": "outputs",
+        "path": "outputs/mri",
         "mdl_name": "unet_train.pth"
     },
     "params": {
@@ -14,8 +14,8 @@
         "num_classes": 1,
         "num_levels": 3,
         "learning_rate": 0.001,
-        "num_epochs": 2,
-        "batch_size": 64,
+        "num_epochs": 25,
+        "batch_size": 16,
         "threshold": 0.5,
         "pin_memory": true
     },

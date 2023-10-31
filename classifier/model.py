@@ -1,6 +1,7 @@
 # import the necessary packages
 import torch
 from torch.nn import (
+    BatchNorm2d,
     Conv2d,
     ConvTranspose2d,
     MaxPool2d,
@@ -18,17 +19,18 @@ class Block(Module):
     def __init__(self, inChannels, outChannels):
         super().__init__()
         # store the convolution and RELU layers
-        self.conv1 = Conv2d(inChannels, outChannels, 3)
+        self.conv1 = Conv2d(inChannels, outChannels, 3, padding=1)
+        self.batch = BatchNorm2d(outChannels)
         self.relu = ReLU()
-        self.conv2 = Conv2d(outChannels, outChannels, 3)
+        self.conv2 = Conv2d(outChannels, outChannels, 3, padding=1)
 
     def forward(self, x):
         # apply CONV => RELU => CONV block to the inputs and return it
-        return self.conv2(self.relu(self.conv1(x)))
+        return self.conv2(self.relu(self.batch(self.conv1(x))))
 
 
 class Encoder(Module):
-    def __init__(self, channels=(3, 16, 32, 64)):
+    def __init__(self, channels=(3, 16, 32, 64, 128)):
         super().__init__()
         # store the encoder blocks and maxpooling layer
         self.encBlocks = ModuleList(
@@ -54,14 +56,19 @@ class Encoder(Module):
 
 
 class Decoder(Module):
-    def __init__(self, channels=(64, 32, 16)):
+    def __init__(self, channels=(128, 64, 32, 16)):
         super().__init__()
         # initialize the number of channels, upsampler blocks, and
         # decoder blocks
         self.channels = channels
         self.upconvs = ModuleList(
             [
-                ConvTranspose2d(channels[i], channels[i + 1], 2, 2)
+                ConvTranspose2d(
+                    channels[i],
+                    channels[i + 1],
+                    2,
+                    2,
+                )
                 for i in range(len(channels) - 1)
             ]
         )
@@ -99,8 +106,8 @@ class Decoder(Module):
 class UNet(Module):
     def __init__(
         self,
-        encChannels=(3, 16, 32, 64),
-        decChannels=(64, 32, 16),
+        encChannels=(3, 16, 32, 64, 128, 256),
+        decChannels=(256, 128, 64, 32, 16),
         nbClasses=1,
         retainDim=True,
         outSize=(config.INPUT_IMAGE_HEIGHT, config.INPUT_IMAGE_WIDTH),
