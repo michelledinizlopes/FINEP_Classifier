@@ -6,7 +6,7 @@
     },
     "outputs": {
         "path": "outputs/mri",
-        "mdl_name": "unet_train.pth"
+        "mdl_name": "unet_train_batch.pth"
     },
     "params": {
         "device": "cuda",
@@ -14,7 +14,7 @@
         "num_classes": 1,
         "num_levels": 3,
         "learning_rate": 0.001,
-        "num_epochs": 25,
+        "num_epochs": 2,
         "batch_size": 16,
         "threshold": 0.5,
         "pin_memory": true

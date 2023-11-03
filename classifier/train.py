@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 
 # from mlflow.models import infer_signature
 from torch.nn import BCELoss, BCEWithLogitsLoss
+from torch.nn.functional import normalize
 from torch.optim import Adam
 from torch.utils.data import DataLoader
 from torchmetrics.classification import Dice
@@ -166,9 +167,18 @@ class TrainUnet:
 
     def init_optmizer_and_loss(self, unet, config):
         # initialize loss function and optimizer
-        loss_func = BCELoss()
+        loss_func = BCEWithLogitsLoss()
         opt = Adam(params=unet.parameters(), lr=config.learning_rate)
         return opt, loss_func
+
+    @staticmethod
+    def dice_coef(y_true, y_pred, thr=0.01, dim=(2, 3), epsilon=0.001):
+        y_true = y_true.to(torch.float32)
+        y_pred = (y_pred > thr).to(torch.float32)
+        inter = (y_true * y_pred).sum(dim=dim)
+        den = y_true.sum(dim=dim) + y_pred.sum(dim=dim)
+        dice = ((2 * inter + epsilon) / (den + epsilon)).mean(dim=(1, 0))
+        return dice
 
     @measure_runtime
     def train_unet(
@@ -191,10 +201,13 @@ class TrainUnet:
                 # loop over the training set
                 for i, (x, y) in enumerate(train_loader):
                     # send the input to the device
-                    (x, y) = (x.to(config.device), y.to(config.device))
+                    (x, y) = (
+                        x.to(config.device),
+                        y.to(config.device, dtype=torch.float),
+                    )
                     # perform a forward pass and calculate the training loss
                     pred = model(x)
-                    pred = torch.sigmoid(pred)
+                    # pred_loss = torch.sigmoid(pred)
                     loss = loss_func(pred, y)
                     # first, zero out any previously accumulated
                     # gradients, then perform backpropagation, and
@@ -204,7 +217,8 @@ class TrainUnet:
                     opt.step()
                     # add the loss to the total training loss so far
                     total_train_loss += loss
-                    train_dice = dice(pred.clone().detach(), y.long())
+                    train_dice = self.dice_coef(y_true=y, y_pred=pred)
+
                 # switch off autograd
                 with torch.no_grad():
                     # set the model in evaluation mode
@@ -212,13 +226,17 @@ class TrainUnet:
                     # loop over the validation set
                     for x, y in test_loader:
                         # send the input to the device
-                        (x, y) = (x.to(config.device), y.to(config.device))
+                        (x, y) = (
+                            x.to(config.device),
+                            y.to(config.device, dtype=torch.float),
+                        )
                         # make the predictions and calculate the
                         # validation loss
                         pred = model(x)
-                        pred = torch.sigmoid(pred)
+                        # pred_loss = torch.sigmoid(pred)
                         total_test_loss += loss_func(pred, y)
-                        test_dice = dice(pred.clone().detach(), y.long())
+                        # test_dice = dice(pred.clone().detach(), y.long())
+                        test_dice = self.dice_coef(y_true=y, y_pred=pred)
                 # calculate the average training and validation loss
                 avg_train_loss = total_train_loss / self.train_steps
                 avg_test_loss = total_test_loss / self.test_steps

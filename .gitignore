@@ -201,3 +201,8 @@ notebooks/data
 notebooks/data/*
 # Ignore dynaconf secret files
 .secrets.*
+
+mlruns
+mlruns/*
+outputs
+outputs/*

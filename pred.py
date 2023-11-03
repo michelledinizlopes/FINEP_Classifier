@@ -34,7 +34,7 @@ def make_prediction(model, image_path, output_path):
 
 
 # Load the pre-trained model
-model_path = "/home/andre/gitworkspace/ENACOM/FINEP/FINEP-Classifier/outputs/mri/model/unet_train.pth"  # Replace with the path to your model.pth file
+model_path = "outputs/mri/model/unet_train_batch.pth"  # Replace with the path to your model.pth file
 model = torch.load(
     model_path, map_location="cpu"
 )  # Change 'cpu' to 'cuda' if using GPU
@@ -42,7 +42,7 @@ model = torch.load(
 # Define the input and output image paths
 # input_image_path = "/home/andre/Downloads/fe9adb627a6f45747c5a8223b671774791ededf9364f6544be487c540107fa4f/images/fe9adb627a6f45747c5a8223b671774791ededf9364f6544be487c540107fa4f.png"
 input_image_path = "/home/andre/Downloads/OAS30257/coronal/sub-OAS30257_ses-d0610_run-01_T1w.nii_slice_209.jpg"
-output_image_path = "outputs/mri/model/07.png"
+output_image_path = "01.png"
 
 # Make a prediction
 make_prediction(model, input_image_path, output_image_path)
