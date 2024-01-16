@@ -161,9 +161,11 @@ class TrainUnet:
 
         return train_loader, test_loader
 
-    def init_unet(self, config):
+    def init_unet(self, config, out_size):
         # initialize our UNet model
-        return UNet().to(config.device)
+        return UNet(outSize=(out_size.width, out_size.height)).to(
+            config.device
+        )
 
     def init_optmizer_and_loss(self, unet, config):
         # initialize loss function and optimizer
@@ -340,7 +342,9 @@ class TrainUnet:
             test_masks=test_masks,
             transformations=trasnformations,
         )
-        unet = self.init_unet(config=config.params)
+        unet = self.init_unet(
+            config=config.params, out_size=config.input_image
+        )
         opt, loss = self.init_optmizer_and_loss(
             unet=unet, config=config.params
         )

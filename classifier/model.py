@@ -30,7 +30,7 @@ class Block(Module):
 
 
 class Encoder(Module):
-    def __init__(self, channels=(3, 16, 32, 64, 128)):
+    def __init__(self, channels=(3, 16, 32, 64, 128, 256)):
         super().__init__()
         # store the encoder blocks and maxpooling layer
         self.encBlocks = ModuleList(
@@ -56,7 +56,7 @@ class Encoder(Module):
 
 
 class Decoder(Module):
-    def __init__(self, channels=(128, 64, 32, 16)):
+    def __init__(self, channels=(256, 128, 64, 32, 16)):
         super().__init__()
         # initialize the number of channels, upsampler blocks, and
         # decoder blocks
@@ -110,7 +110,7 @@ class UNet(Module):
         decChannels=(256, 128, 64, 32, 16),
         nbClasses=1,
         retainDim=True,
-        outSize=(config.INPUT_IMAGE_HEIGHT, config.INPUT_IMAGE_WIDTH),
+        outSize=(128, 128),
     ):
         super().__init__()
         # initialize the encoder and decoder
