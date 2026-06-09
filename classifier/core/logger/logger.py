@@ -34,25 +34,14 @@ def setup_logger(
 
     logging.basicConfig(
         format="[%(asctime)s %(name)s %(levelname)s]: %(message)s",
-        datefmt=datefmt,
+        datefmt="%y/%m/%d-%H:%M:%S",
         level=LEVEL[level],
         filename=filename,
     )
     console_handler = logging.StreamHandler()
     console_handler.setLevel(LEVEL[level])
     formatter = logging.Formatter(
-        "[%(asctime)s %(name)s %(levelname)s]: %(message)s",
-        datefmt=datefmt,
+        "[%(asctime)s %(name)s %(levelname)s]: %(message)s"
     )
     console_handler.setFormatter(formatter)
     logging.getLogger("").addHandler(console_handler)
-
-    configuration = Configuration()
-    # logger = logging.getLogger(logger_name)
-    # Logs to Datadog
-    dd = DDHandler(configuration, service_name=service_name, ddsource=ddsource)
-    dd.setLevel(level=LEVEL[level])
-    dd.setFormatter(formatter)
-    # logger.addHandler(dd)
-
-    logging.getLogger("").addHandler(dd)

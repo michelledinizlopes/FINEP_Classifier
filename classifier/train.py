@@ -198,8 +198,8 @@ class TrainUnet:
                 # initialize the total training and validation loss
                 total_train_loss = 0
                 total_test_loss = 0
-                train_dice = 0
-                test_dice = 0
+                total_train_dice = 0
+                total_test_dice = 0
                 # loop over the training set
                 for i, (x, y) in enumerate(train_loader):
                     # send the input to the device
@@ -219,7 +219,7 @@ class TrainUnet:
                     opt.step()
                     # add the loss to the total training loss so far
                     total_train_loss += loss
-                    train_dice = self.dice_coef(y_true=y, y_pred=pred)
+                    total_train_dice += self.dice_coef(y_true=y, y_pred=pred, thr=config.threshold)
 
                 # switch off autograd
                 with torch.no_grad():
@@ -238,10 +238,12 @@ class TrainUnet:
                         # pred_loss = torch.sigmoid(pred)
                         total_test_loss += loss_func(pred, y)
                         # test_dice = dice(pred.clone().detach(), y.long())
-                        test_dice = self.dice_coef(y_true=y, y_pred=pred)
+                        total_test_dice += self.dice_coef(y_true=y, y_pred=pred, thr=config.threshold)
                 # calculate the average training and validation loss
-                avg_train_loss = total_train_loss / self.train_steps
-                avg_test_loss = total_test_loss / self.test_steps
+                avg_train_loss = total_train_loss / len(train_loader)
+                avg_test_loss = total_test_loss / len(test_loader)
+                avg_train_dice = total_train_dice / len(train_loader)
+                avg_test_dice = total_test_dice / len(test_loader)
                 # update our training history
                 self.history["epoch"].append(e + 1)
                 self.history["train_loss"].append(
@@ -251,10 +253,10 @@ class TrainUnet:
                     avg_test_loss.cpu().detach().numpy()
                 )
                 self.history["train_dice"].append(
-                    train_dice.cpu().detach().numpy()
+                    avg_train_dice.cpu().detach().numpy()
                 )
                 self.history["test_dice"].append(
-                    test_dice.cpu().detach().numpy()
+                    avg_test_dice.cpu().detach().numpy()
                 )
                 mlflow.log_metrics(
                     metrics={
@@ -265,8 +267,8 @@ class TrainUnet:
                         "test_loss": float(
                             avg_test_loss.cpu().detach().numpy()
                         ),
-                        "train_dice": float(train_dice.cpu().detach().numpy()),
-                        "test_dice": float(test_dice.cpu().detach().numpy()),
+                        "train_dice": float(avg_train_dice.cpu().detach().numpy()),
+                        "test_dice": float(avg_test_dice.cpu().detach().numpy()),
                     },
                     step=e + 1,
                 )
@@ -277,8 +279,8 @@ class TrainUnet:
                 logging.debug(
                     f"Train loss: {avg_train_loss:.6f}, "
                     f"Test loss: {avg_test_loss:.4f}, "
-                    f"Train dice: {train_dice:.6f}, "
-                    f"Test dice: {test_dice:.4f}"
+                    f"Train dice: {avg_train_dice:.6f}, "
+                    f"Test dice: {avg_test_dice:.4f}"
                 )
 
         return model

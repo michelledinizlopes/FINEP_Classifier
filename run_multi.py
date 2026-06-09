@@ -4,7 +4,7 @@ from classifier.core.logger.logger import setup_logger
 from classifier.train import TrainUnet
 
 datasets = [
-    "/home/michelle/FINEP/DATASETS/Choroid_fissure/choroid_fissure_02_01/right_choroid_fissure"
+    "/home/michelle/FINEP/DATASETS/2d_left_choroid_fissure"
 ]
 test_splits = [0.1, 0.2, 0.3]
 learning_rate = [0.01, 0.001, 0.0001]
@@ -17,6 +17,13 @@ setup_logger(
     level="debug",
 )
 
+setup_logger(
+    logger_name="FINEP-Classifier",
+    service_name="unet-classifier",
+    filename="logging.log",
+    level="debug",
+)
+    
 i = 0
 for dataset, t_split, lr, n_epochs in product(
     datasets, test_splits, learning_rate, num_epochs
@@ -28,7 +35,7 @@ for dataset, t_split, lr, n_epochs in product(
             "slices": "coronal",
         },
         "outputs": {
-            "path": f"/home/michelle/FINEP/OUTPUTS/mlflow_output_right_choroid_fissure_256x256/outputs{i}",
+            "path": f"/home/michelle/FINEP/OUTPUTS/left_choroid_256x256/outputs{i}",
             "mdl_name": "unet_train.pth",
         },
         "params": {
@@ -49,3 +56,5 @@ for dataset, t_split, lr, n_epochs in product(
 
     unet.train()
     i += 1
+
+
