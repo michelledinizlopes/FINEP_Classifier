@@ -13,7 +13,6 @@ from torch.nn import BCELoss, BCEWithLogitsLoss
 from torch.nn.functional import normalize
 from torch.optim import Adam
 from torch.utils.data import DataLoader
-from torchmetrics.classification import Dice
 from torchvision import transforms
 from tqdm import tqdm
 
@@ -31,6 +30,8 @@ from classifier.utils.utils import measure_runtime
 
 
 load_dotenv()
+
+EVAL_THRESHOLDS = [0.3, 0.4, 0.5, 0.6, 0.7]
 
 
 class TrainUnet:
@@ -174,9 +175,9 @@ class TrainUnet:
         return opt, loss_func
 
     @staticmethod
-    def dice_coef(y_true, y_pred, thr=0.01, dim=(2, 3), epsilon=0.001):
+    def dice_coef(y_true, y_pred, thr=0.5, dim=(2, 3), epsilon=0.001):
         y_true = y_true.to(torch.float32)
-        y_pred = (y_pred > thr).to(torch.float32)
+        y_pred = (torch.sigmoid(y_pred) > thr).to(torch.float32)
         inter = (y_true * y_pred).sum(dim=dim)
         den = y_true.sum(dim=dim) + y_pred.sum(dim=dim)
         dice = ((2 * inter + epsilon) / (den + epsilon)).mean(dim=(1, 0))
@@ -186,12 +187,26 @@ class TrainUnet:
     def train_unet(
         self, config, model, opt, loss_func, train_loader, test_loader, params
     ):
-        with mlflow.start_run():
+        dataset_name = os.path.basename(os.path.normpath(params.dataset.path))
+        mlflow.set_experiment(f"unet-{dataset_name}-{params.dataset.slices}")
+        run_name = (
+            f"lr{config.learning_rate}"
+            f"_split{params.dataset.test_split}"
+            f"_ep{config.num_epochs}"
+            f"_bs{config.batch_size}"
+        )
+        with mlflow.start_run(run_name=run_name):
+            mlflow.set_tags({
+                "learning_rate": config.learning_rate,
+                "num_epochs": config.num_epochs,
+                "batch_size": config.batch_size,
+                "threshold": config.threshold,
+                "test_split": params.dataset.test_split,
+                "slices": params.dataset.slices,
+            })
             logging.info("Network training started")
             mlflow.log_params(params=dict(params))
             logging.info(f"Training params: {params}")
-            # initialize a dictionary to store training history
-            dice = Dice(average="samples", zero_division=1).to(config.device)
             for e in tqdm(range(config.num_epochs)):
                 # set the model in training mode
                 model.train()
@@ -200,6 +215,7 @@ class TrainUnet:
                 total_test_loss = 0
                 total_train_dice = 0
                 total_test_dice = 0
+                total_test_dice_per_thr = {t: 0 for t in EVAL_THRESHOLDS}
                 # loop over the training set
                 for i, (x, y) in enumerate(train_loader):
                     # send the input to the device
@@ -237,8 +253,9 @@ class TrainUnet:
                         pred = model(x)
                         # pred_loss = torch.sigmoid(pred)
                         total_test_loss += loss_func(pred, y)
-                        # test_dice = dice(pred.clone().detach(), y.long())
                         total_test_dice += self.dice_coef(y_true=y, y_pred=pred, thr=config.threshold)
+                        for t in EVAL_THRESHOLDS:
+                            total_test_dice_per_thr[t] += self.dice_coef(y_true=y, y_pred=pred, thr=t)
                 # calculate the average training and validation loss
                 avg_train_loss = total_train_loss / len(train_loader)
                 avg_test_loss = total_test_loss / len(test_loader)
@@ -272,6 +289,13 @@ class TrainUnet:
                     },
                     step=e + 1,
                 )
+                for t in EVAL_THRESHOLDS:
+                    avg_thr = total_test_dice_per_thr[t] / len(test_loader)
+                    mlflow.log_metric(
+                        f"test_dice_thr{t}",
+                        float(avg_thr.cpu().detach().numpy()),
+                        step=e + 1,
+                    )
                 # print the model training and validation information
                 logging.debug(
                     "[INFO] EPOCH: {}/{}".format(e + 1, config.num_epochs)
