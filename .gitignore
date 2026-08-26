@@ -210,3 +210,4 @@ outputs/*
 # PID/locks gerados em runtime pelo manager.sh e pelo LibreOffice
 *.pid
 .~lock.*#
+output/
